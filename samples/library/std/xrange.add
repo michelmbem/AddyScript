@@ -3,6 +3,7 @@ class Range
 	private final start;
 	private final end;
 	private final step;
+	
 	private current;
 	
 	public constructor(start, end, step)

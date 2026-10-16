@@ -1,51 +1,42 @@
 function equation(a, b, c)
 {
-	if (a == 0)
-	{
-		if (b == 0)
-		{
-			if (c == 0)
-				println("any number is a solution");
-			else
-				println("no solution");
-		}
-		else
-		{
+	message = (a, b, c) switch {
+		(0, 0, 0) => "any number is a solution",
+		(0, 0, _) => "no solution",
+		(0, _, _) => {
 			x = -c / b;
-			println($'unique solution: {x}');
+			yield $'unique solution: {x}';
+		},
+		_ => {
+			two_a = 2 * a;
+			yield (b ** 2 - 4 * a * c) switch {
+				0 => {
+					x = -b / two_a;
+					yield $'double solution: {x}';
+				},
+				> 0 => {
+					x1 = (-b - sqrt(__value)) / two_a;
+					x2 = (-b + sqrt(__value)) / two_a;
+					yield $'a pair of solutions: {x1} and {x2}';
+				},
+				_ => {
+					r = -b / two_a;
+					i = sqrt(-__value) / two_a;
+					x1 = complex::of(r, i);
+					x2 = complex::of(r, -i);
+					yield $'complex conjugate solutions: {x1} and {x2}';
+				}
+			};
 		}
-	}
-	else
-	{
-		delta = b ** 2 - 4 * a * c;
-		two_a = 2 * a;
+	};
 		
-		if (delta == 0)
-		{
-			x = -b / two_a;
-			println($'double solution: {x}');
-		}
-		else if (delta > 0)
-		{
-			x1 = (-b - sqrt(delta)) / two_a;
-			x2 = (-b + sqrt(delta)) / two_a;
-			println($'a pair of solutions: {x1} and {x2}');
-		}
-		else
-		{
-			r = -b / two_a;
-			i = sqrt(-delta) / two_a;
-			x1 = $complex::of(r, i);
-			x2 = $complex::of(r, -i);
-			println($'complex conjugate solutions: {x1} and {x2}');
-		}
-	}
+	println(message);
 }
 
 function dialog()
 {
-	println("solving a*x**2 + b*x + c = 0:");
-	println("-----------------------------");
+	println("solving a*x**2 + b*x + c = 0");
+	println("----------------------------");
 	a = (float) readln("a = ");
 	b = (float) readln("b = ");
 	c = (float) readln("c = ");

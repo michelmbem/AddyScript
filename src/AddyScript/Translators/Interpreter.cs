@@ -1568,7 +1568,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
         try
         {
             mutableCopy.Original.AcceptTranslator(this);
-            DataItem original = returnedValue;
+            var original = returnedValue;
 
             var klass = original.Class;
             if (!klass.Inherits(Class.Record))
