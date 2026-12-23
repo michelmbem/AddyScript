@@ -1,12 +1,12 @@
-println("hello! it's {0:t} o'clock", now());
+println("hello! it's {:t} o'clock", now());
 d = (date)readln("what's your birth date? ");
 println("it was a " + d.weekday);
 today = now().$date;
-println("you are {0} years old now", today.subtract(d, "year"));
+println("you are {} years old now", today.subtract(d, "year"));
 d = d.add(1, "year");
-println("your first birthday was on {0:d}", d);
+println("your first birthday was on {:d}", d);
 elapsed = today - d;
-println("it was celebrated {0} days ago", elapsed.totalDays);
+println("it was celebrated {} days ago", elapsed.totalDays);
 d = now() + days(100) + hours(11) + minutes(30);
 println($"In 100 days 11 hours and 30 minutes we'll be on {d}");
 readln();

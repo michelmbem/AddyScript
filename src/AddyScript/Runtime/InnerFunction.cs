@@ -2273,7 +2273,7 @@ public class InnerFunction(string name, Parameter[] parameters, InnerFunctionLog
     {
         StringBuilder sbResult = new ();
         StringBuilder sbItem = new ();
-        int i = 0, l = mask.Length;
+        int position = 0, i = 0, l = mask.Length;
 
         while (i < l)
         {
@@ -2290,12 +2290,10 @@ public class InnerFunction(string name, Parameter[] parameters, InnerFunctionLog
                     else
                     {
                         int j = i + 1;
-                        if (mask[j] == '}') throw new FormatException();
-
                         for (; j < l && mask[j] != '}'; ++j) sbItem.Append(mask[j]);
                         if (j >= l) throw new FormatException();
 
-                        string value = FormatItem(sbItem.ToString(), values);
+                        string value = FormatItem(sbItem.ToString(), values, ref position);
                         sbResult.Append(value);
                         sbItem.Clear();
                         i = j + 1;
@@ -2316,7 +2314,7 @@ public class InnerFunction(string name, Parameter[] parameters, InnerFunctionLog
         return sbResult.ToString();
     }
 
-    private static string FormatItem(string mask, List<DataItem> values)
+    private static string FormatItem(string mask, List<DataItem> values, ref int position)
     {
         int index, length = 0;
         string format = string.Empty;
@@ -2324,7 +2322,7 @@ public class InnerFunction(string name, Parameter[] parameters, InnerFunctionLog
         string[] parts = mask.Split(',');
         if (parts.Length == 2)
         {
-            index = int.Parse(parts[0]);
+            index = string.IsNullOrWhiteSpace(parts[0]) ? -1 : int.Parse(parts[0]);
             length = int.Parse(parts[1]);
         }
         else
@@ -2332,21 +2330,22 @@ public class InnerFunction(string name, Parameter[] parameters, InnerFunctionLog
             parts = mask.Split(':');
             if (parts.Length == 2)
             {
-                index = int.Parse(parts[0]);
+                index = string.IsNullOrWhiteSpace(parts[0]) ? -1 : int.Parse(parts[0]);
                 format = parts[1];
             }
             else
-                index = int.Parse(mask);
+                index = string.IsNullOrWhiteSpace(mask) ? -1 : int.Parse(mask);
         }
+        
+        if (index < 0) index = position++;
 
         var value = values[index].ToString(format, CultureInfo.CurrentUICulture);
-
-        if (length < 0)
-            value = value.PadRight(-length);
-        else if (length > 0)
-            value = value.PadLeft(length);
-
-        return value;
+        return length switch
+        {
+            < 0 => value.PadRight(-length),
+            > 0 => value.PadLeft(length),
+            _ => value
+        };
     }
 
     private static int YearDelta(DateTime date1, DateTime date2)
