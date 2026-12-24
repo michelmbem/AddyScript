@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Numerics;
 using System.Text;
-
 using AddyScript.Runtime.NativeTypes;
 using AddyScript.Runtime.Utilities;
 
@@ -80,8 +79,8 @@ public class Lexer
             '`' => LiteralDate(),
             '@' => VerbatimString(),
             '\'' or '"' => LiteralString(),
-            'b' or 'B' when Ll(2) is '\'' or '"' => LiteralBlob(),
-            '0' when Ll(2) is 'x' or 'X' => HexNumber(),
+            'b' or 'B' when Peek(2) is '\'' or '"' => LiteralBlob(),
+            '0' when Peek(2) is 'x' or 'X' => HexNumber(),
             >= '0' and <='9' => LiteralNumber(),
             var ch when IsLegalFirstIdChar(ch) => Identifier(),
             _ => Unknown(),
@@ -108,7 +107,7 @@ public class Lexer
     private Token MakeToken(TokenID tokenID, object value, bool consume)
     {
         var start = new ScriptLocation(startOffset, startLineOffset, startLineNumber);
-        if (consume) Consume(1);
+        if (consume) Skip(1);
         var end = new ScriptLocation(offset, lineOffset, lineNumber);
         return new Token(tokenID, value, start, end);
     }
@@ -119,7 +118,7 @@ public class Lexer
     /// <returns>A <see cref="Token"/> representing an hexadecimal number</returns>
     private Token HexNumber()
     {
-        Consume(2); // Skip the initial '0x' or '0X'
+        Skip(2); // Skip the initial '0x' or '0X'
 
         // The leading zero prevents BigInteger from interpreting the number as negative
         StringBuilder hexNumBuilder = new("0");
@@ -128,12 +127,12 @@ public class Lexer
 
         while (loop)
         {
-            ch = Ll(1);
+            ch = Peek(1);
 
             if (IsHexDigit(ch))
             {
                 hexNumBuilder.Append(ch);
-                Consume(1);
+                Skip(1);
             }
             else
                 loop = false;
@@ -143,7 +142,7 @@ public class Lexer
         NumberStyles hex = NumberStyles.AllowHexSpecifier;
         CultureInfo ci = CultureInfo.InvariantCulture;
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             'l' or 'L' => MakeToken(TokenID.LT_Long, BigInteger.Parse(hexNumStr, hex, ci), true),
             _ when int.TryParse(hexNumStr, hex, ci, out var n) => MakeToken(TokenID.LT_Integer, n, false),
@@ -170,28 +169,28 @@ public class Lexer
         var prependZero = ReadDigits(numberBuilder);
 
         // Decimal part: (\.(\d[\d_]*)+)?
-        var current = Ll(1);
-        if (current == '.' && Ll(2) is >= '0' and <= '9')
+        var current = Peek(1);
+        if (current == '.' && Peek(2) is >= '0' and <= '9')
         {
             if (prependZero) numberBuilder.Append('0');
             numberBuilder.Append(current);
-            Consume(1); // To skip '.'
+            Skip(1); // To skip '.'
             ReadDigits(numberBuilder);
             isReal = true;
-            current = Ll(1);
+            current = Peek(1);
         }
 
         // Exponent part: ([Ee][+-]?(\d[\d_]*)+)?
         if (current is 'e' or 'E')
         {
             numberBuilder.Append(current);
-            Consume(1); // To skip 'e' or 'E'
+            Skip(1); // To skip 'e' or 'E'
 
-            current = Ll(1);
+            current = Peek(1);
             if (current is '+' or '-')
             {
                 numberBuilder.Append(current);
-                Consume(1); // To skip '+' or '-'
+                Skip(1); // To skip '+' or '-'
             }
 
             if (ReadDigits(numberBuilder))
@@ -216,18 +215,18 @@ public class Lexer
     /// <returns><b>true</b> if no digit was found at the current position; otherwise, <b>false</b>.</returns>
     private bool ReadDigits(StringBuilder builder)
     {
-        char ch = Ll(1);
+        char ch = Peek(1);
         if (ch is < '0' or > '9') return true;
 
         builder.Append(ch);
-        Consume(1);
-        ch = Ll(1);
+        Skip(1);
+        ch = Peek(1);
 
         while (ch is '_' or >= '0' and <= '9')
         {
             if (ch != '_') builder.Append(ch);
-            Consume(1);
-            ch = Ll(1);
+            Skip(1);
+            ch = Peek(1);
         }
 
         return false;
@@ -248,7 +247,7 @@ public class Lexer
     {
         CultureInfo ci = CultureInfo.InvariantCulture;
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             'f' or 'F' => MakeToken(TokenID.LT_Float, double.Parse(numberStr, ci), true),
             'd' or 'D' => MakeToken(TokenID.LT_Decimal, BigDecimal.Parse(numberStr), true),
@@ -266,16 +265,16 @@ public class Lexer
     /// <returns>A literal date value</returns>
     private Token LiteralDate()
     {
-        Consume(1); // Skip the initial backtick (`)
+        Skip(1); // Skip the initial backtick (`)
 
         StringBuilder dateBuilder = new ();
-        char ch = Ll(1);
+        char ch = Peek(1);
 
         while (ch is not ('`' or EOF))
         {
             dateBuilder.Append(ch);
-            Consume(1);
-            ch = Ll(1);
+            Skip(1);
+            ch = Peek(1);
         }
 
         string dateStr = dateBuilder.ToString();
@@ -294,14 +293,14 @@ public class Lexer
     private Token VerbatimString()
     {
         // Skip the initial '@' sign
-        Consume(1);
+        Skip(1);
 
-        char wrapper = Ll(1);
+        char wrapper = Peek(1);
         if (wrapper is not ('\'' or '"'))
             return MakeToken(TokenID.Unknown, "@", false);
 
         // Skip the wrapper
-        Consume(1);
+        Skip(1);
 
         StringBuilder strBuilder = new();
         bool loop = true;
@@ -309,23 +308,23 @@ public class Lexer
 
         while (loop)
         {
-            ch = Ll(1);
+            ch = Peek(1);
 
             if (ch == EOF)
                 return MakeToken(TokenID.Unknown, $"@{wrapper}{strBuilder}", false);
 
             if (ch == wrapper)
-                if (Ll(2) == ch)
+                if (Peek(2) == ch)
                 {
                     strBuilder.Append(ch);
-                    Consume(2);
+                    Skip(2);
                 }
                 else
                     loop = false;
             else
             {
                 strBuilder.Append(ch);
-                Consume(1);
+                Skip(1);
             }
         }
 
@@ -338,7 +337,7 @@ public class Lexer
     /// <returns>A <see cref="Token"/> representing a literal blob</returns>
     private Token LiteralBlob()
     {
-        Consume(1); // Skip 'b' or 'B'
+        Skip(1); // Skip 'b' or 'B'
 
         Token literalString = LiteralString();
         if (literalString.TokenID == TokenID.Unknown) return literalString;
@@ -353,8 +352,8 @@ public class Lexer
     /// <returns>A <see cref="Token"/> representing a literal string</returns>
     private Token LiteralString()
     {
-        char wrapper = Ll(1);
-        Consume(1);
+        char wrapper = Peek(1);
+        Skip(1);
 
         StringBuilder strBuilder = new ();
         bool loop = true;
@@ -362,7 +361,7 @@ public class Lexer
 
         while (loop)
         {
-            ch = Ll(1);
+            ch = Peek(1);
 
             if (ch is '\r' or '\n' or EOF)
                 return MakeToken(TokenID.Unknown, wrapper + strBuilder.ToString(), false);
@@ -374,7 +373,7 @@ public class Lexer
             else
             {
                 strBuilder.Append(ch);
-                Consume(1);
+                Skip(1);
             }
         }
 
@@ -387,37 +386,37 @@ public class Lexer
     /// <returns>A <see cref="string"/></returns>
     private string EscapeSequence()
     {
-        Consume(1); // Skip the initial \
-        char ch = Ll(1);
+        Skip(1); // Skip the initial \
+        char ch = Peek(1);
 
         switch (ch)
         {
             case '\\' or '\'' or '"':
-                Consume(1);
+                Skip(1);
                 return ch.ToString();
             case '0':
-                Consume(1);
+                Skip(1);
                 return "\0";
             case 'a':
-                Consume(1);
+                Skip(1);
                 return "\a";
             case 'b':
-                Consume(1);
+                Skip(1);
                 return "\b";
             case 'f':
-                Consume(1);
+                Skip(1);
                 return "\f";
             case 'n':
-                Consume(1);
+                Skip(1);
                 return "\n";
             case 'r':
-                Consume(1);
+                Skip(1);
                 return "\r";
             case 't':
-                Consume(1);
+                Skip(1);
                 return "\t";
             case 'v':
-                Consume(1);
+                Skip(1);
                 return "\v";
             case 'x' or 'X':
                 return HexadecimalSequence(2);
@@ -442,7 +441,7 @@ public class Lexer
 
         for (int i = 0; ok && i < max; ++i)
         {
-            ch = Ll(i + 2);
+            ch = Peek(i + 2);
 
             if (IsHexDigit(ch))
                 hexBuilder.Append(ch);
@@ -455,13 +454,13 @@ public class Lexer
         if (ok)
         {
             var value = int.Parse(hexBuilder.ToString(), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-            Consume(max + 1);
+            Skip(max + 1);
             result = ((char)value).ToString();
         }
         else
         {
-            result = @"\" + Ll(1);
-            Consume(1);
+            result = @"\" + Peek(1);
+            Skip(1);
         }
 
         return result;
@@ -474,20 +473,20 @@ public class Lexer
     private Token Identifier()
     {
         StringBuilder idBuilder = new ();
-        idBuilder.Append(Ll(1));
-        Consume(1);
+        idBuilder.Append(Peek(1));
+        Skip(1);
 
         bool loop = true;
         char ch;
 
         while (loop)
         {
-            ch = Ll(1);
+            ch = Peek(1);
 
             if (IsLegalIdChar(ch))
             {
                 idBuilder.Append(ch);
-                Consume(1);
+                Skip(1);
             }
             else if (ch == '\\')
                 idBuilder.Append(EscapeSequence());
@@ -512,9 +511,9 @@ public class Lexer
     /// <returns>A <see cref="Token"/> representing a format string or a special identifier</returns>
     private Token DollarSign()
     {
-        Consume(1); // Skip the initial '$'
+        Skip(1); // Skip the initial '$'
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '\'' or '"' => MutableString(LiteralString()),
             '@' => MutableString(VerbatimString()),
@@ -549,12 +548,12 @@ public class Lexer
 
         while (loop)
         {
-            char ch = Ll(1);
+            char ch = Peek(1);
 
             if (IsLegalIdChar(ch))
             {
                 idBuilder.Append(ch);
-                Consume(1);
+                Skip(1);
             }
             else if (ch == '\\')
                 idBuilder.Append(EscapeSequence());
@@ -571,7 +570,7 @@ public class Lexer
     /// Gets a token with no particular meaning.
     /// </summary>
     /// <returns>A <see cref="Token"/> with no particular meaning</returns>
-    private Token Unknown() => MakeToken(TokenID.Unknown, Ll(1).ToString(), true);
+    private Token Unknown() => MakeToken(TokenID.Unknown, Peek(1).ToString(), true);
 
     /// <summary>
     /// Gets a token representing a symbol that starts with a colon.
@@ -579,9 +578,9 @@ public class Lexer
     /// <returns>One between <b>::</b> and <b>:</b></returns>
     private Token Colon()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             ':' => MakeToken(TokenID.DoubleColon, null, true),
             _ => MakeToken(TokenID.Colon, null, false),
@@ -594,18 +593,18 @@ public class Lexer
     /// <returns>One between <b>?.</b>, <b>??</b> and <b>?</b></returns>
     private Token QuestionMark()
     {
-        Consume(1);
+        Skip(1);
 
-        switch (Ll(1))
+        switch (Peek(1))
         {
             case '.':
                 return MakeToken(TokenID.QuestionDot, null, true);
             case '[':
                 return MakeToken(TokenID.QuestionBracket, null, true);
             case '?':
-                Consume(1);
+                Skip(1);
 
-                return Ll(1) switch
+                return Peek(1) switch
                 {
                     '=' => MakeToken(TokenID.DoubleQuestionEqual, null, true),
                     _ => MakeToken(TokenID.DoubleQuestion, null, false),
@@ -621,11 +620,11 @@ public class Lexer
     /// <returns>A range operator, a literal floating point number or a single dot</returns>
     private Token Dot()
     {
-        char nextCh = Ll(2);
+        char nextCh = Peek(2);
 
         if (nextCh == '.')
         {
-            Consume(2);
+            Skip(2);
             return MakeToken(TokenID.DoubleDot, null, false);
         }
 
@@ -638,14 +637,14 @@ public class Lexer
     /// <returns>One between <b>===</b>, <b>==</b>, <b>=></b> and <b>=</b></returns>
     private Token EqualSign()
     {
-        Consume(1);
+        Skip(1);
 
-        switch (Ll(1))
+        switch (Peek(1))
         {
             case '=':
-                Consume(1);
+                Skip(1);
 
-                return Ll(1) switch
+                return Peek(1) switch
                 {
                     '=' => MakeToken(TokenID.TripleEqual, null, true),
                     _ => MakeToken(TokenID.DoubleEqual, null, false),
@@ -663,14 +662,14 @@ public class Lexer
     /// <returns>One between <b>!=</b> and <b>!</b></returns>
     private Token ExclamationMark()
     {
-        Consume(1);
+        Skip(1);
 
-        switch (Ll(1))
+        switch (Peek(1))
         {
             case '=':
-                Consume(1);
+                Skip(1);
 
-                return Ll(1) switch
+                return Peek(1) switch
                 {
                     '=' => MakeToken(TokenID.ExclamationDoubleEqual, null, true),
                     _ => MakeToken(TokenID.ExclamationEqual, null, false),
@@ -686,14 +685,14 @@ public class Lexer
     /// <returns>One between <b>&lt;&lt;=</b>, <b>&lt;&lt;</b>, <b>&lt;=</b> and <b>&lt;</b></returns>
     private Token Lt()
     {
-        Consume(1);
+        Skip(1);
 
-        switch (Ll(1))
+        switch (Peek(1))
         {
             case '<':
-                Consume(1);
+                Skip(1);
 
-                return Ll(1) switch
+                return Peek(1) switch
                 {
                     '=' => MakeToken(TokenID.DoubleLessThanEqual, null, true),
                     _ => MakeToken(TokenID.DoubleLessThan, null, false),
@@ -711,14 +710,14 @@ public class Lexer
     /// <returns>One between <b>&gt;&gt;=</b>, <b>&gt;&gt;</b>, <b>&gt;=</b> and <b>&gt;</b></returns>
     private Token Gt()
     {
-        Consume(1);
+        Skip(1);
 
-        switch (Ll(1))
+        switch (Peek(1))
         {
             case '>':
-                Consume(1);
+                Skip(1);
 
-                return Ll(1) switch
+                return Peek(1) switch
                 {
                     '=' => MakeToken(TokenID.DoubleGreaterThanEqual, null, true),
                     _ => MakeToken(TokenID.DoubleGreaterThan, null, false),
@@ -736,9 +735,9 @@ public class Lexer
     /// <returns>One between <b>++</b>, <b>+=</b> and <b>+</b></returns>
     private Token PlusSign()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '+' => MakeToken(TokenID.DoublePlus, null, true),
             '=' => MakeToken(TokenID.PlusEqual, null, true),
@@ -752,9 +751,9 @@ public class Lexer
     /// <returns>One between <b>--</b>, <b>-=</b> and <b>-</b></returns>
     private Token MinusSign()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '-' => MakeToken(TokenID.DoubleMinus, null, true),
             '=' => MakeToken(TokenID.MinusEqual, null, true),
@@ -768,14 +767,14 @@ public class Lexer
     /// <returns>One between <b>**=</b>, <b>**</b>, <b>*=</b> and <b>*</b></returns>
     private Token Asterisk()
     {
-        Consume(1);
+        Skip(1);
 
-        switch (Ll(1))
+        switch (Peek(1))
         {
             case '*':
-                Consume(1);
+                Skip(1);
 
-                return Ll(1) switch
+                return Peek(1) switch
                 {
                     '=' => MakeToken(TokenID.DoubleAsteriskEqual, null, true),
                     _ => MakeToken(TokenID.DoubleAsterisk, null, false),
@@ -793,9 +792,9 @@ public class Lexer
     /// <returns>One between <b>/=</b>, <b>/</b> and comments</returns>
     private Token ForwardSlash()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '/' => LineComment(),
             '*' => BlockComment(),
@@ -815,8 +814,8 @@ public class Lexer
 
         while (loop)
         {
-            Consume(1);
-            char ch = Ll(1);
+            Skip(1);
+            char ch = Peek(1);
 
             switch (ch)
             {
@@ -843,8 +842,8 @@ public class Lexer
 
         while (loop)
         {
-            Consume(1);
-            char ch = Ll(1);
+            Skip(1);
+            char ch = Peek(1);
 
             switch (ch)
             {
@@ -852,9 +851,9 @@ public class Lexer
                     loop = false;
                     break;
                 case '*':
-                    if (Ll(2) == '/')
+                    if (Peek(2) == '/')
                     {
-                        Consume(1);
+                        Skip(1);
                         loop = false;
                     }
                     else
@@ -875,9 +874,9 @@ public class Lexer
     /// <returns>One between <b>%=</b> and <b>%</b></returns>
     private Token PercentSign()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '=' => MakeToken(TokenID.PercentEqual, null, true),
             _ => MakeToken(TokenID.Percent, null, false),
@@ -890,9 +889,9 @@ public class Lexer
     /// <returns>One between <b>&amp;&amp;</b>, <b>&amp;=</b> and <b>&amp;</b></returns>
     private Token Ampersand()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '&' => MakeToken(TokenID.DoubleAmpersand, null, true),
             '=' => MakeToken(TokenID.AmpersandEqual, null, true),
@@ -906,9 +905,9 @@ public class Lexer
     /// <returns>One between <b>||</b>, <b>|=</b> and <b>|</b></returns>
     private Token Verticalbar()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '|' => MakeToken(TokenID.DoubleVerticalBar, null, true),
             '=' => MakeToken(TokenID.VerticalBarEqual, null, true),
@@ -922,9 +921,9 @@ public class Lexer
     /// <returns>One between <b>^=</b> and <b>^</b></returns>
     private Token CircumflexAccent()
     {
-        Consume(1);
+        Skip(1);
 
-        return Ll(1) switch
+        return Peek(1) switch
         {
             '=' => MakeToken(TokenID.CircumflexEqual, null, true),
             _ => MakeToken(TokenID.Circumflex, null, false),
@@ -936,7 +935,7 @@ public class Lexer
     /// </summary>
     /// <param name="k">The relative index of the character to peek</param>
     /// <returns>A <see cref="System.Char"/></returns>
-    private char Ll(int k)
+    private char Peek(int k)
     {
         Trace.Assert(k > 0);
 
@@ -958,7 +957,7 @@ public class Lexer
     /// Skips a number of characters and peeks the next from the buffer.
     /// </summary>
     /// <param name="count">The number of characters to skip</param>
-    private void Consume(int count)
+    private void Skip(int count)
     {
         Trace.Assert(count > 0 && charIndex + count <= buffer.Length);
 
@@ -987,7 +986,7 @@ public class Lexer
     /// <returns>A <see cref="System.Char"/></returns>
     private char SkipWhiteSpace()
     {
-        char ch = Ll(1);
+        char ch = Peek(1);
 
         while (char.IsWhiteSpace(ch))
         {
@@ -998,8 +997,8 @@ public class Lexer
                 ++startLineNumber;
             }
 
-            Consume(1);
-            ch = Ll(1);
+            Skip(1);
+            ch = Peek(1);
         }
 
         return ch;

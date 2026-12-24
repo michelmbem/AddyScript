@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-
 using AddyScript.Ast.Statements;
 using AddyScript.Properties;
 using AddyScript.Runtime.OOP;
@@ -44,7 +43,7 @@ public abstract class BasicParser
 
         // Initializes the lexer and peeks the first token from it.
         this.lexer = lexer;
-        token = Ll(1);
+        token = Peek(1);
 
         // Stores the default 'main' function on top of the stack
         PushFunction(MAIN_FUNCTION_NAME, false, false, false);
@@ -74,7 +73,7 @@ public abstract class BasicParser
     /// </summary>
     /// <param name="k">The relative index of the token to peek</param>
     /// <returns>A <see cref="Token"/></returns>
-    protected Token Ll(int k)
+    protected Token Peek(int k)
     {
         Trace.Assert(k > 0);
 
@@ -90,12 +89,12 @@ public abstract class BasicParser
     /// Skips a number of tokens and peeks the next from the lexer.
     /// </summary>
     /// <param name="count">The number of tokens to skip</param>
-    protected void Consume(int count)
+    protected void Skip(int count)
     {
         Trace.Assert(count > 0 && tokenIndex + count <= buffer.Count);
 
         tokenIndex += count;
-        token = Ll(1);
+        token = Peek(1);
 
         while (tokenIndex >= MAX_BUFFER_SIZE)
         {
@@ -109,7 +108,7 @@ public abstract class BasicParser
     /// </summary>
     protected void SkipComments()
     {
-        while (token.IsComment) Consume(1);
+        while (token.IsComment) Skip(1);
     }
 
     /// <summary>
@@ -119,16 +118,16 @@ public abstract class BasicParser
     /// </summary>
     /// <param name="predicate">The <see cref="Predicate{Token}"/> that the next non-comment <see cref="Token"/> should satisfy</param>
     /// <returns>The matched <see cref="Token"/></returns>
-    protected Token Match(Predicate<Token> predicate)
+    protected Token Expect(Predicate<Token> predicate)
     {
-        SkipComments();
+        if (Match(predicate))
+        {
+            var matched = token;
+            Skip(1);
+            return matched;
+        }
 
-        if (!predicate(token))
-            throw new SyntaxError(FileName, token);
-
-        Token matched = token;
-        Consume(1);
-        return matched;
+        throw new SyntaxError(FileName, token);
     }
 
     /// <summary>
@@ -138,7 +137,7 @@ public abstract class BasicParser
     /// </summary>
     /// <param name="requiredID">The <see cref="TokenID"/> that the next non-comment <see cref="Token"/> should have</param>
     /// <returns>The matched <see cref="Token"/></returns>
-    protected Token Match(TokenID requiredID) => Match(t => t.TokenID == requiredID);
+    protected Token Expect(TokenID requiredID) => Expect(t => t.TokenID == requiredID);
 
     /// <summary>
     /// Requires the next <see cref="Token"/> that is not a comment to have one of the required <see cref="TokenID"/>s.<br/>
@@ -147,15 +146,15 @@ public abstract class BasicParser
     /// </summary>
     /// <param name="requiredIDs">The set of <see cref="TokenID"/>s to search in</param>
     /// <returns>The matched <see cref="Token"/></returns>
-    protected Token MatchAny(params TokenID[] requiredIDs) =>
-        Match(t => requiredIDs.Any(id => id == t.TokenID));
+    protected Token ExpectAny(params TokenID[] requiredIDs) =>
+        Expect(t => requiredIDs.Any(id => id == t.TokenID));
 
     /// <summary>
     /// Tests if the next <see cref="Token"/> that is not a comment satisfies a particular <paramref name="predicate"/>.<br/>
     /// </summary>
     /// <param name="predicate">The <see cref="Predicate{Token}"/> that the next non-comment <see cref="Token"/> could satisfy</param>
     /// <returns><b>true</b> if the <see cref="Token"/> satisfies the <paramref name="predicate"/>; <b>false</b> otherwise</returns>
-    protected bool TryMatch(Predicate<Token> predicate)
+    protected bool Match(Predicate<Token> predicate)
     {
         SkipComments();
         return predicate(token);
@@ -166,15 +165,15 @@ public abstract class BasicParser
     /// </summary>
     /// <param name="requiredID">The <see cref="TokenID"/> we may want to match</param>
     /// <returns><b>true</b> if the token's ID matches the given <see cref="TokenID"/>; <b>false</b> otherwise</returns>
-    protected bool TryMatch(TokenID requiredID) => TryMatch(t => t.TokenID == requiredID);
+    protected bool Match(TokenID requiredID) => Match(t => t.TokenID == requiredID);
 
     /// <summary>
     /// Tests if the next <see cref="Token"/> that is not a comment has one of the given <see cref="TokenID"/>s.
     /// </summary>
     /// <param name="requiredIDs">The set of <see cref="TokenID"/>s to search in</param>
     /// <returns><b>true</b> if the token's ID matches one of the given <see cref="TokenID"/>s; <b>false</b> otherwise</returns>
-    protected bool TryMatchAny(params TokenID[] requiredIDs) =>
-        TryMatch(t => requiredIDs.Any(id => id == t.TokenID));
+    protected bool MatchAny(params TokenID[] requiredIDs) =>
+        Match(t => requiredIDs.Any(id => id == t.TokenID));
 
     /// <summary>
     /// Searches the <see cref="Token"/> stream for a symbol that is not a comment and satisfies a particular
@@ -186,8 +185,8 @@ public abstract class BasicParser
     protected bool LookAhead(Predicate<Token> predicate, out int k)
     {
         k = 2;
-        Token tmpTok = Ll(k);
-        while (tmpTok.IsComment) tmpTok = Ll(++k);
+        var tmpTok = Peek(k);
+        while (tmpTok.IsComment) tmpTok = Peek(++k);
 
         return predicate(tmpTok);
     }
@@ -264,9 +263,9 @@ public abstract class BasicParser
 
         List<T> elements = [element];
 
-        while (TryMatch(TokenID.Comma))
+        while (Match(TokenID.Comma))
         {
-            Consume(1);
+            Skip(1);
 
             element = Required(syntaxRule, Resources.AbnormalListTermination);
             if (checkUnicity && elements.Contains(element))

@@ -86,7 +86,7 @@ if (__name == "main") {
 	printTree(root);
 	println();
 	
-	println("tree depth: {0}", treeDepth(root));
+	println("tree depth: {}", treeDepth(root));
 	println();
 	
 	value = (int) readln("value to find = ");

@@ -21,6 +21,11 @@ public class VariableDecl(params VariableSetter[] setters) : Statement
     public VariableSetter[] Setters => setters;
 
     /// <summary>
+    /// Indicates whether the variable's value is preserved between calls to the host function.
+    /// </summary>
+    public bool IsStatic { get; set; }
+
+    /// <summary>
     /// A factory method to quickly create an instance with a single initializer.
     /// </summary>
     /// <param name="name">The variable's name</param>

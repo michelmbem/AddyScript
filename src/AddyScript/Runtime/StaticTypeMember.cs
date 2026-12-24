@@ -17,7 +17,6 @@ namespace AddyScript.Runtime;
 /// <param name="memberName">The name of a type's member</param>
 public class StaticTypeMember(Type type, string memberName)
 {
-
     /// <summary>
     /// A CLR type.
     /// </summary>

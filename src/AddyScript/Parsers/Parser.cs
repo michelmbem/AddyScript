@@ -30,8 +30,8 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Program"/></returns>
     public Program Program()
     {
-        Statement[] statements = Asterisk(StatementWithLabels);
-        Match(TokenID.EndOfFile);
+        var statements = Asterisk(StatementWithLabels);
+        Expect(TokenID.EndOfFile);
 
         var labels = CurrentFunction.CurrentBlock.ConvertLabels(statements);
         var program = new Program(FileName, statements) {Labels = labels};
@@ -55,11 +55,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Statement"/></returns>
     private Statement StatementWithLabels()
     {
-        while (TryMatch(TokenID.Identifier) && LookAhead(TokenID.Colon, out int k))
+        while (Match(TokenID.Identifier) && LookAhead(TokenID.Colon, out var k))
         {
-            var label = new ParseTimeLabel(token.ToString(), token.Start, Ll(k).End);
+            var label = new ParseTimeLabel(token.ToString(), token.Start, Peek(k).End);
             CurrentFunction.CurrentBlock.Labels.Add(label);
-            Consume(k);
+            Skip(k);
         }
 
         return Statement();
@@ -72,13 +72,15 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     private Statement Statement()
     {
         // Skip empty statements
-        while (TryMatch(TokenID.SemiColon))
-            Consume(1);
+        while (Match(TokenID.SemiColon))
+            Skip(1);
 
         return token.TokenID switch
         {
             TokenID.LeftBracket => StatementWithAttributes(),
             TokenID.KW_Import => Import(),
+            TokenID.Modifier when Equals(Modifier.Static, token.Value) &&
+                                  !LookAhead(TokenID.KW_Class, out _) => StaticValDecl(),
             TokenID.Modifier or TokenID.KW_Class => Class(),
             TokenID.KW_Record => Record(),
             TokenID.KW_Function => Function(),
@@ -114,9 +116,9 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An <see cref="Ast.Statements.StatementWithAttributes"/></returns>
     private StatementWithAttributes StatementWithAttributes()
     {
-        Token first = Match(TokenID.LeftBracket);
+        Token first = Expect(TokenID.LeftBracket);
         AttributeDecl[] attributes = List(Attribute, true, Resources.DuplicatedAttribute);
-        Match(TokenID.RightBracket);
+        Expect(TokenID.RightBracket);
 
         SkipComments();
 
@@ -144,7 +146,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
 
         if (expr != null)
         {
-            Token last = Match(TokenID.SemiColon);
+            Token last = Expect(TokenID.SemiColon);
             expr.SetLocation(expr.Start, last.End);
         }
 
@@ -157,17 +159,17 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A reference to <see cref="ImportDirective"/></returns>
     private ImportDirective Import()
     {
-        Token first = Match(TokenID.KW_Import), last = first;
+        Token first = Expect(TokenID.KW_Import), last = first;
         QualifiedName moduleName = QualifiedName(ref first, ref last);
 
         string alias = null;
-        if (TryMatch(TokenID.KW_As))
+        if (Match(TokenID.KW_As))
         {
-            Consume(1);
-            alias = Match(TokenID.Identifier).ToString();
+            Skip(1);
+            alias = Expect(TokenID.Identifier).ToString();
         }
 
-        last = Match(TokenID.SemiColon);
+        last = Expect(TokenID.SemiColon);
 
         var import = new ImportDirective(moduleName, alias);
         import.SetLocation(first.Start, last.End);
@@ -183,34 +185,34 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         Token first = null, last;
 
         Modifier modifier = Modifier.Default;
-        if (TryMatch(TokenID.Modifier))
+        if (Match(TokenID.Modifier))
         {
             first = token;
             modifier = (Modifier)first.Value;
-            Consume(1);
+            Skip(1);
         }
 
-        last = Match(TokenID.KW_Class);
+        last = Expect(TokenID.KW_Class);
         first ??= last;
 
-        string className = Match(TokenID.Identifier).ToString();
+        string className = Expect(TokenID.Identifier).ToString();
 
         string superClassName = null;
-        if (TryMatch(TokenID.Colon))
+        if (Match(TokenID.Colon))
         {
             if (modifier == Modifier.Static)
                 throw new SyntaxError(FileName, token, Resources.StaticClassHasNoSuperClass);
 
-            Consume(1);
-            superClassName = Match(TokenID.Identifier).ToString();
+            Skip(1);
+            superClassName = Expect(TokenID.Identifier).ToString();
         }
 
-        Match(TokenID.LeftBrace);
+        Expect(TokenID.LeftBrace);
         PushClass(modifier, className, superClassName);
         var (constructor, indexer, fields, properties, methods, events) =
             IdentifiyClassMembers(modifier, Asterisk(ClassMember));
         PopClass();
-        last = Match(TokenID.RightBrace);
+        last = Expect(TokenID.RightBrace);
 
         var classDef = new ClassDefinition(className, superClassName, modifier, constructor, indexer,
                                            [..fields], [..properties], [..methods], [..events]);
@@ -226,21 +228,21 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     {
         const Modifier modifier = Modifier.Final;
 
-        Token first = Match(TokenID.KW_Record), last;
-        string className = Match(TokenID.Identifier).ToString();
+        Token first = Expect(TokenID.KW_Record), last;
+        string className = Expect(TokenID.Identifier).ToString();
         ParameterDecl[] parameters = ParameterList();
         ClassMemberDecl[] additionalMembers = [];
 
-        if (TryMatch(TokenID.LeftBrace))
+        if (Match(TokenID.LeftBrace))
         {
-            Consume(1); // To skip the left brace
+            Skip(1); // To skip the left brace
             PushClass(modifier, className, null);
             additionalMembers = Asterisk(ClassMember);
             PopClass();
-            last = Match(TokenID.RightBrace);
+            last = Expect(TokenID.RightBrace);
         }
         else
-            last = Match(TokenID.SemiColon);
+            last = Expect(TokenID.SemiColon);
 
         PushClass(modifier, className, null);
         var (otherCtor, indexer, additionalFields, additionalProps, methods, events) =
@@ -263,8 +265,8 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="FunctionDecl"/></returns>
     private FunctionDecl Function()
     {
-        Token first = Match(TokenID.KW_Function);
-        string name = Match(TokenID.Identifier).ToString();
+        Token first = Expect(TokenID.KW_Function);
+        string name = Expect(TokenID.Identifier).ToString();
         ParameterDecl[] parameters = ParameterList();
         Block body = FunctionBody(name, false, false, false);
 
@@ -279,7 +281,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An <see cref="Ast.Expressions.InlineFunction"/></returns>
     protected override InlineFunction InlineFunction()
     {
-        Token first = Match(TokenID.KW_Function);
+        Token first = Expect(TokenID.KW_Function);
         ParameterDecl[] parameters = ParameterList();
         Block body = FunctionBody(null, true, CurrentFunction.IsMethod, CurrentFunction.IsStatic);
 
@@ -294,15 +296,15 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An <see cref="Ast.Expressions.InlineFunction"/></returns>
     protected override InlineFunction Lambda()
     {
-        Token first = Match(TokenID.VerticalBar);
+        Token first = Expect(TokenID.VerticalBar);
         ParameterDecl[] parameters = List(Parameter, true, Resources.DuplicatedParameter);
-        Match(TokenID.VerticalBar);
-        Match(TokenID.Arrow);
+        Expect(TokenID.VerticalBar);
+        Expect(TokenID.Arrow);
 
         PushFunction(null, CurrentFunction.IsMethod, false, CurrentFunction.IsStatic);
 
         Block body;
-        if (TryMatch(TokenID.LeftBrace))
+        if (Match(TokenID.LeftBrace))
             body = BlockBody();
         else
         {
@@ -323,7 +325,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// </summary>
     /// <returns>An <see cref="Expression"/></returns>
     protected override Expression MatchCaseExpression() =>
-        TryMatch(TokenID.LeftBrace)
+        Match(TokenID.LeftBrace)
             ? new BlockAsExpression(Block(true))
             : base.MatchCaseExpression();
 
@@ -333,11 +335,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An <see cref="ExternalFunctionDecl"/></returns>
     private ExternalFunctionDecl ExternalFunction()
     {
-        Token first = Match(TokenID.KW_Extern);
-        Match(TokenID.KW_Function);
-        string name = Match(TokenID.Identifier).ToString();
+        Token first = Expect(TokenID.KW_Extern);
+        Expect(TokenID.KW_Function);
+        string name = Expect(TokenID.Identifier).ToString();
         ParameterDecl[] parameters = ParameterList();
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var efd = new ExternalFunctionDecl(name, parameters);
         efd.SetLocation(first.Start, last.End);
@@ -350,9 +352,9 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.ConstantDecl"/></returns>
     private ConstantDecl ConstantDecl()
     {
-        Token first = Match(TokenID.KW_Const);
+        Token first = Expect(TokenID.KW_Const);
         var setters = List(ConstantSetter, true, Resources.DuplicatedConstant);
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var constDecl = new ConstantDecl(setters);
         constDecl.SetLocation(first.Start, last.End);
@@ -365,11 +367,26 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.VariableDecl"/></returns>
     private VariableDecl VariableDecl()
     {
-        Token first = Match(TokenID.KW_Var);
+        Token first = Expect(TokenID.KW_Var);
         var setters = List(VariableSetter, true, Resources.DuplicatedVariable);
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var varDecl = new VariableDecl([..setters]);
+        varDecl.SetLocation(first.Start, last.End);
+        return varDecl;
+    }
+
+    /// <summary>
+    /// Recognizes the declaration of one or many <em>static</em> local variables.
+    /// </summary>
+    /// <returns>A <see cref="Ast.Statements.VariableDecl"/></returns>
+    private VariableDecl StaticValDecl()
+    {
+        var first = Expect(t => t.TokenID == TokenID.Modifier && Equals(t.Value, Modifier.Static));
+        var setters = List(VariableSetter, true, Resources.DuplicatedVariable);
+        var last = Expect(TokenID.SemiColon);
+
+        var varDecl = new VariableDecl([..setters]) { IsStatic = true };
         varDecl.SetLocation(first.Start, last.End);
         return varDecl;
     }
@@ -380,11 +397,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An <see cref="Assignment"/></returns>
     private Assignment AssignmentWithLet()
     {
-        Token first = Match(TokenID.KW_Let);
+        Token first = Expect(TokenID.KW_Let);
         Expression lValue = Reference();
-        Match(TokenID.Equal);
+        Expect(TokenID.Equal);
         Expression rvalue = RequiredExpression();
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var expr = new Assignment(lValue, rvalue);
         expr.SetLocation(first.Start, last.End);
@@ -400,14 +417,14 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Block"/></returns>
     private Block Block(bool asExpression = false)
     {
-        Token first = Match(TokenID.LeftBrace);
+        Token first = Expect(TokenID.LeftBrace);
 
         CurrentFunction.PushBlock(asExpression);
         Statement[] stmts = Asterisk(StatementWithLabels);
         var labels = CurrentFunction.CurrentBlock.ConvertLabels(stmts);
         CurrentFunction.PopBlock();
 
-        Token last = Match(TokenID.RightBrace);
+        Token last = Expect(TokenID.RightBrace);
 
         var block = new Block(stmts) { Labels = labels };
         block.SetLocation(first.Start, last.End);
@@ -420,17 +437,17 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An <see cref="Ast.Statements.IfElse"/></returns>
     private IfElse IfElse()
     {
-        Token first = Match(TokenID.KW_If);
-        Match(TokenID.LeftParenthesis);
+        Token first = Expect(TokenID.KW_If);
+        Expect(TokenID.LeftParenthesis);
         var cond = RequiredExpression();
-        Match(TokenID.RightParenthesis);
+        Expect(TokenID.RightParenthesis);
 
         Statement positiveAction = Required(Statement, Resources.StatementRequired);
 
         Statement negativeAction = null;
-        if (TryMatch(TokenID.KW_Else))
+        if (Match(TokenID.KW_Else))
         {
-            Consume(1);
+            Skip(1);
             negativeAction = Required(Statement, Resources.StatementRequired);
         }
 
@@ -445,11 +462,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.SwitchBlock"/></returns>
     private SwitchBlock SwitchBlock()
     {
-        Token first = Match(TokenID.KW_Switch);
-        Match(TokenID.LeftParenthesis);
+        Token first = Expect(TokenID.KW_Switch);
+        Expect(TokenID.LeftParenthesis);
         var expr = RequiredExpression();
-        Match(TokenID.RightParenthesis);
-        Match(TokenID.LeftBrace);
+        Expect(TokenID.RightParenthesis);
+        Expect(TokenID.LeftBrace);
 
         List<CaseLabel> cases = [];
         List<Statement> stmtList = [];
@@ -460,7 +477,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         CurrentFunction.PushBlock(false);
         ++CurrentFunction.SwitchBlocks;
 
-        while (TryMatch(TokenID.KW_Case))
+        while (Match(TokenID.KW_Case))
         {
             CaseLabel caseLabel = CaseLabel(address);
 
@@ -472,15 +489,15 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
             address += stmts.Length;
         }
 
-        if (TryMatch(TokenID.KW_Default))
+        if (Match(TokenID.KW_Default))
         {
-            Consume(1);
-            Match(TokenID.Colon);
+            Skip(1);
+            Expect(TokenID.Colon);
             defCase = address;
             stmtList.AddRange(Asterisk(StatementWithLabels));
         }
 
-        Token last = Match(TokenID.RightBrace);
+        Token last = Expect(TokenID.RightBrace);
         stmts = [.. stmtList];
         labels = CurrentFunction.CurrentBlock.ConvertLabels(stmts);
 
@@ -507,22 +524,22 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.ForLoop"/></returns>
     private ForLoop ForLoop()
     {
-        Token first = Match(TokenID.KW_For);
-        Match(TokenID.LeftParenthesis);
+        Token first = Expect(TokenID.KW_For);
+        Expect(TokenID.LeftParenthesis);
 
         Statement[] initializers;
-        if (TryMatch(TokenID.KW_Var))
+        if (Match(TokenID.KW_Var))
             initializers = [VariableDecl()];
         else
         {
             initializers = List(Expression, false, null);
-            Match(TokenID.SemiColon);
+            Expect(TokenID.SemiColon);
         }
 
         Expression guard = Expression();
-        Match(TokenID.SemiColon);
+        Expect(TokenID.SemiColon);
         Expression[] updaters = List(Expression, false, null);
-        Match(TokenID.RightParenthesis);
+        Expect(TokenID.RightParenthesis);
 
         ++CurrentFunction.Loops;
         var body = Required(Statement, Resources.StatementRequired);
@@ -539,21 +556,21 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.ForEachLoop"/></returns>
     private ForEachLoop ForEachLoop()
     {
-        Token first = Match(TokenID.KW_ForEach);
-        Match(TokenID.LeftParenthesis);
+        Token first = Expect(TokenID.KW_ForEach);
+        Expect(TokenID.LeftParenthesis);
         string keyName = Ast.Statements.ForEachLoop.DEFAULT_KEY_NAME;
-        string valueName = Match(TokenID.Identifier).ToString();
+        string valueName = Expect(TokenID.Identifier).ToString();
 
-        if (TryMatch(TokenID.Arrow))
+        if (Match(TokenID.Arrow))
         {
-            Consume(1);
+            Skip(1);
             keyName = valueName;
-            valueName = Match(TokenID.Identifier).ToString();
+            valueName = Expect(TokenID.Identifier).ToString();
         }
 
-        Match(TokenID.KW_In);
+        Expect(TokenID.KW_In);
         var enumerated = RequiredExpression();
-        Match(TokenID.RightParenthesis);
+        Expect(TokenID.RightParenthesis);
 
         ++CurrentFunction.Loops;
         var body = Required(Statement, Resources.StatementRequired);
@@ -570,10 +587,10 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.WhileLoop"/></returns>
     private WhileLoop WhileLoop()
     {
-        Token first = Match(TokenID.KW_While);
-        Match(TokenID.LeftParenthesis);
+        Token first = Expect(TokenID.KW_While);
+        Expect(TokenID.LeftParenthesis);
         var guard = RequiredExpression();
-        Match(TokenID.RightParenthesis);
+        Expect(TokenID.RightParenthesis);
 
         ++CurrentFunction.Loops;
         var body = Required(Statement, Resources.StatementRequired);
@@ -590,17 +607,17 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.DoLoop"/></returns>
     private DoLoop DoLoop()
     {
-        Token first = Match(TokenID.KW_Do);
+        Token first = Expect(TokenID.KW_Do);
 
         ++CurrentFunction.Loops;
         var body = Required(Statement, Resources.StatementRequired);
         --CurrentFunction.Loops;
 
-        Match(TokenID.KW_While);
-        Match(TokenID.LeftParenthesis);
+        Expect(TokenID.KW_While);
+        Expect(TokenID.LeftParenthesis);
         var guard = RequiredExpression();
-        Match(TokenID.RightParenthesis);
-        Token last = Match(TokenID.SemiColon);
+        Expect(TokenID.RightParenthesis);
+        Token last = Expect(TokenID.SemiColon);
 
         var doLoop = new DoLoop(guard, body);
         doLoop.SetLocation(first.Start, last.End);
@@ -613,11 +630,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Continue"/></returns>
     private Continue Continue()
     {
-        Token first = Match(TokenID.KW_Continue);
+        Token first = Expect(TokenID.KW_Continue);
         if (CurrentFunction.Loops <= 0)
             throw new SyntaxError(FileName, first, Resources.NoContinueOutOfLoop);
 
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var _continue = new Continue();
         _continue.SetLocation(first.Start, last.End);
@@ -630,11 +647,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Break"/></returns>
     private Break Break()
     {
-        Token first = Match(TokenID.KW_Break);
+        Token first = Expect(TokenID.KW_Break);
         if (CurrentFunction.Loops <= 0 && CurrentFunction.SwitchBlocks <= 0)
             throw new SyntaxError(FileName, first, Resources.NoBreakOutOfLoop);
 
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var _break = new Break();
         _break.SetLocation(first.Start, last.End);
@@ -650,26 +667,26 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         string labelName;
         bool jumpToCaseLabel = false;
 
-        Token first = Match(TokenID.KW_Goto);
+        Token first = Expect(TokenID.KW_Goto);
 
-        if (TryMatch(TokenID.Identifier))
-            labelName = Match(TokenID.Identifier).ToString();
-        else if (TryMatch(TokenID.KW_Case))
+        if (Match(TokenID.Identifier))
+            labelName = Expect(TokenID.Identifier).ToString();
+        else if (Match(TokenID.KW_Case))
         {
-            Consume(1);
-            Token valueToken = MatchAny(TokenID.LT_Boolean, TokenID.LT_Integer, TokenID.LT_String);
+            Skip(1);
+            Token valueToken = ExpectAny(TokenID.LT_Boolean, TokenID.LT_Integer, TokenID.LT_String);
             DataItem value = DataItemFactory.CreateDataItem(valueToken.Value);
             labelName = Ast.Statements.CaseLabel.GetLabelName(value);
             jumpToCaseLabel= true;
         }
         else
         {
-            Match(TokenID.KW_Default);
+            Expect(TokenID.KW_Default);
             labelName = Ast.Statements.CaseLabel.DEFAULT_LABEL_NAME;
             jumpToCaseLabel = true;
         }
 
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var _goto = new Goto(labelName);
         _goto.SetLocation(first.Start, last.End);
@@ -686,12 +703,12 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Yield"/></returns>
     private Yield Yield()
     {
-        Token first = Match(TokenID.KW_Yield);
+        Token first = Expect(TokenID.KW_Yield);
         if (!(CurrentFunction.IsIterator || CurrentFunction.CurrentBlock.CanYield))
             throw new SyntaxError(FileName, first, Resources.YieldUsedOutOfIterator);
 
         var expr = RequiredExpression();
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var yield = new Yield(expr);
         yield.SetLocation(first.Start, last.End);
@@ -704,7 +721,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns><see cref="Return"/></returns>
     private Return Return()
     {
-        Token first = Match(TokenID.KW_Return);
+        Token first = Expect(TokenID.KW_Return);
         if (CurrentFunction.FinallyBlocks > 0)
             throw new SyntaxError(FileName, first, Resources.CannotReturnFromFinallyBlock);
 
@@ -721,7 +738,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
                 throw new ScriptError(FileName, expr, Resources.IteratorCantReturnValue);
         }
 
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var _return = new Return(expr);
         _return.SetLocation(first.Start, last.End);
@@ -734,9 +751,9 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Throw"/></returns>
     private Throw Throw()
     {
-        Token first = Match(TokenID.KW_Throw);
+        Token first = Expect(TokenID.KW_Throw);
         var expr = RequiredExpression();
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var _throw = new Throw(expr);
         _throw.SetLocation(first.Start, last.End);
@@ -749,35 +766,35 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.TryCatchFinally"/></returns>
     private TryCatchFinally TryCatchFinally()
     {
-        Token first = Match(TokenID.KW_Try);
+        Token first = Expect(TokenID.KW_Try);
 
         Expression resource = null;
-        if (TryMatch(TokenID.LeftParenthesis))
+        if (Match(TokenID.LeftParenthesis))
         {
-            Consume(1);
+            Skip(1);
             resource = RequiredExpression();
-            Match(TokenID.RightParenthesis);
+            Expect(TokenID.RightParenthesis);
         }
 
         Block tryBlock = Block();
 
         string exceptionName = null;
         Block catchBlock = null;
-        if (TryMatch(TokenID.KW_Catch))
+        if (Match(TokenID.KW_Catch))
         {
-            Consume(1);
+            Skip(1);
 
-            Match(TokenID.LeftParenthesis);
-            exceptionName = Match(TokenID.Identifier).ToString();
-            Match(TokenID.RightParenthesis);
+            Expect(TokenID.LeftParenthesis);
+            exceptionName = Expect(TokenID.Identifier).ToString();
+            Expect(TokenID.RightParenthesis);
 
             catchBlock = Block();
         }
 
         Block finallyBlock = null;
-        if (TryMatch(TokenID.KW_Finally))
+        if (Match(TokenID.KW_Finally))
         {
-            Consume(1);
+            Skip(1);
             ++CurrentFunction.FinallyBlocks;
             finallyBlock = Block();
             --CurrentFunction.FinallyBlocks;
@@ -808,7 +825,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     private Block FunctionBody(string functionName, bool isInline, bool isMethod, bool isStatic)
     {
         PushFunction(functionName, isMethod, false /* Not for constructors */, isStatic);
-        Block body = TryMatch(TokenID.Arrow) ? ExpressionBody(isInline) : BlockBody();
+        Block body = Match(TokenID.Arrow) ? ExpressionBody(isInline) : BlockBody();
         PopFunction();
         return body;
     }
@@ -821,11 +838,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Block"/> representing the parsed expression body, including its return value and source location.</returns>
     private Block ExpressionBody(bool isInline)
     {
-        Consume(1); // Skip the arrow (=>)
+        Skip(1); // Skip the arrow (=>)
         var returned = ExpressionOrThrow();
 
         ScriptElement last = returned;
-        if (!isInline) last = Match(TokenID.SemiColon);
+        if (!isInline) last = Expect(TokenID.SemiColon);
 
         Block body = Ast.Statements.Block.WithReturn(returned);
         body.SetLocation(returned.Start, last.End);
@@ -890,29 +907,29 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         Modifier? modifier = null;
         first = null;
 
-        if (TryMatch(TokenID.LeftBracket))
+        if (Match(TokenID.LeftBracket))
         {
             first = token;
-            Consume(1);
+            Skip(1);
             attributes = List(Attribute, true, Resources.DuplicatedAttribute);
-            Match(TokenID.RightBracket);
+            Expect(TokenID.RightBracket);
         }
 
         switch (token.TokenID)
         {
             case TokenID.Scope:
                 scope = (Scope)token.Value;
-                Consume(1);
-                if (TryMatch(TokenID.Modifier))
+                Skip(1);
+                if (Match(TokenID.Modifier))
                     modifier = ClassMemberModifier();
                 break;
             case TokenID.Modifier:
                 modifier = ClassMemberModifier();
-                Consume(1);
-                if (TryMatch(TokenID.Scope))
+                Skip(1);
+                if (Match(TokenID.Scope))
                 {
                     scope = (Scope)token.Value;
-                    Consume(1);
+                    Skip(1);
                 }
                 break;
         }
@@ -934,13 +951,13 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     private Modifier ClassMemberModifier()
     {
         var modifier = (Modifier)token.Value;
-        Consume(1);
+        Skip(1);
 
-        if ((modifier == Modifier.Static && TryMatchValue(TokenID.Modifier, Modifier.Final)) ||
-            (modifier == Modifier.Final && TryMatchValue(TokenID.Modifier, Modifier.Static)))
+        if ((modifier == Modifier.Static && MatchValue(TokenID.Modifier, Modifier.Final)) ||
+            (modifier == Modifier.Final && MatchValue(TokenID.Modifier, Modifier.Static)))
         {
             modifier = Modifier.StaticFinal;
-            Consume(1);
+            Skip(1);
         }
 
         return modifier;
@@ -953,18 +970,18 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="ClassMethodDecl"/></returns>
     private ClassMethodDecl Constructor(Scope scope)
     {
-        Token first = Match(TokenID.KW_Constructor);
+        Token first = Expect(TokenID.KW_Constructor);
         ParameterDecl[] parameters = ParameterList();
         ParentConstructorCall superCall;
         
-        if (TryMatch(TokenID.Colon))
+        if (Match(TokenID.Colon))
         {
-            Consume(1);
+            Skip(1);
 
-            Token superStart = Match(TokenID.KW_Super);
-            Match(TokenID.LeftParenthesis);
+            Token superStart = Expect(TokenID.KW_Super);
+            Expect(TokenID.LeftParenthesis);
             var (positionalArgs, namedArgs) = FunctionArguments();
-            Token superEnd = Match(TokenID.RightParenthesis);
+            Token superEnd = Expect(TokenID.RightParenthesis);
 
             superCall = new ParentConstructorCall(positionalArgs, namedArgs);
             superCall.SetLocation(superStart.Start, superEnd.End);
@@ -995,17 +1012,17 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="ClassFieldDecl"/></returns>
     private ClassFieldDecl Field(Scope scope, Modifier modifier)
     {
-        Token first = Match(TokenID.Identifier);
+        Token first = Expect(TokenID.Identifier);
         string name = first.ToString();
 
         Expression initialValue = null;
-        if (TryMatch(TokenID.Equal))
+        if (Match(TokenID.Equal))
         {
-            Consume(1);
+            Skip(1);
             initialValue = RequiredExpression();
         }
 
-        Token last = Match(TokenID.SemiColon);
+        Token last = Expect(TokenID.SemiColon);
 
         var classField = new ClassFieldDecl(name, scope, modifier, initialValue);
         classField.SetLocation(first.Start, last.End);
@@ -1020,21 +1037,21 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="ClassPropertyDecl"/></returns>
     private ClassPropertyDecl Property(Scope scope, Modifier modifier)
     {
-        Token first = Match(TokenID.KW_Property);
+        Token first = Expect(TokenID.KW_Property);
 
         string name;
         bool isIndexer;
 
-        if (TryMatch(TokenID.LeftBracket))
+        if (Match(TokenID.LeftBracket))
         {
-            Consume(1); // To skip '['
-            Match(TokenID.RightBracket);
+            Skip(1); // To skip '['
+            Expect(TokenID.RightBracket);
             name = ClassProperty.INDEXER_NAME;
             isIndexer = true;
         }
         else
         {
-            name = Match(TokenID.Identifier).ToString();
+            name = Expect(TokenID.Identifier).ToString();
             isIndexer = false;
         }
 
@@ -1092,7 +1109,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
             case TokenID.SemiColon: // Shortest syntax, automatic read and write access
                 access = PropertyAccess.ReadWrite;
                 last = token;
-                Consume(1);
+                Skip(1);
                 break;
             case TokenID.Arrow: // Compact syntax with a returned expression, readonly access
                 if (modifier == Modifier.Abstract)
@@ -1138,37 +1155,37 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         Block readerBody = null;
         Block writerBody = null;
 
-        Match(TokenID.LeftBrace);
+        Expect(TokenID.LeftBrace);
         Scope? tempScope = AccessorScope(scope, null);
 
-        if (TryMatchWord(PROPERTY_READER_START))
+        if (MatchWord(PROPERTY_READER_START))
         {
-            Consume(1); // To skip the 'read' word
+            Skip(1); // To skip the 'read' word
             access = PropertyAccess.Read;
             readerBody = AccessorBody(ClassProperty.GetReaderName(name), modifier);
             readerScope = tempScope;
             writerScope = AccessorScope(scope, readerScope);
 
-            if (TryMatchWord(PROPERTY_WRITER_START))
+            if (MatchWord(PROPERTY_WRITER_START))
             {
-                Consume(1); // To skip the 'write' word
+                Skip(1); // To skip the 'write' word
                 access = PropertyAccess.ReadWrite;
                 writerBody = AccessorBody(ClassProperty.GetWriterName(name), modifier);
             }
             else if (writerScope.HasValue)
                 throw new SyntaxError(FileName, token); // A definition should follow any accessor scope
         }
-        else if (TryMatchWord(PROPERTY_WRITER_START))
+        else if (MatchWord(PROPERTY_WRITER_START))
         {
-            Consume(1); // To skip the 'write' word
+            Skip(1); // To skip the 'write' word
             access = PropertyAccess.Write;
             writerBody = AccessorBody(ClassProperty.GetWriterName(name), modifier);
             writerScope = tempScope;
             readerScope = AccessorScope(scope, writerScope);
 
-            if (TryMatchWord(PROPERTY_READER_START))
+            if (MatchWord(PROPERTY_READER_START))
             {
-                Consume(1); // To skip the 'read' word
+                Skip(1); // To skip the 'read' word
                 access = PropertyAccess.ReadWrite;
                 readerBody = AccessorBody(ClassProperty.GetReaderName(name), modifier);
             }
@@ -1178,7 +1195,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         else
             throw new SyntaxError(FileName, token, Resources.NoEmptyProperty);
 
-        last = Match(TokenID.RightBrace);
+        last = Expect(TokenID.RightBrace);
 
         return (access, readerScope ?? scope, readerBody, writerScope ?? scope, writerBody);
     }
@@ -1199,14 +1216,14 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     {
         Scope? accessorScope = null;
 
-        if (TryMatch(TokenID.Scope))
+        if (Match(TokenID.Scope))
         {
             if (otherAccessorScope.HasValue)
                 throw new SyntaxError(FileName, token, Resources.BothAccessorsCantRedefineScope);
             accessorScope = (Scope)token.Value;
             if (accessorScope.Value >= propertyScope)
                 throw new SyntaxError(FileName, token, Resources.AccessorScopeMustBeMoreRestrictive);
-            Consume(1);
+            Skip(1);
         }
 
         return accessorScope;
@@ -1225,9 +1242,9 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// </exception>
     private Block AccessorBody(string name, Modifier modifier)
     {
-        if (TryMatch(TokenID.SemiColon))
+        if (Match(TokenID.SemiColon))
         {
-            Consume(1); // Skip ';'
+            Skip(1); // Skip ';'
             return null;
         }
 
@@ -1244,14 +1261,14 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="ClassMethodDecl"/></returns>
     private ClassMethodDecl Method(Scope scope, Modifier modifier)
     {
-        Token first = Match(TokenID.KW_Function);
-        string name = Match(TokenID.Identifier).ToString();
+        Token first = Expect(TokenID.KW_Function);
+        string name = Expect(TokenID.Identifier).ToString();
         ParameterDecl[] parameters = ParameterList();
         ScriptLocation end;
         Block body = null;
 
         if (modifier == Modifier.Abstract)
-            end = Match(TokenID.SemiColon).End;
+            end = Expect(TokenID.SemiColon).End;
         else
         {
             body = FunctionBody(name, false, true, modifier == Modifier.Static);
@@ -1270,8 +1287,8 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="ClassMethodDecl"/></returns>
     private ClassMethodDecl Operator(Scope scope)
     {
-        Token first = Match(TokenID.KW_Operator);
-        Token _operator = MatchOverloadableOperator();
+        Token first = Expect(TokenID.KW_Operator);
+        Token _operator = ExpectOverloadableOperator();
 
         ParameterDecl[] parameters = ParameterList();
         if (!IsValidOperandCount(_operator.TokenID, parameters.Length))
@@ -1296,10 +1313,10 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="ClassEventDecl"/></returns>
     private ClassEventDecl Event(Scope scope, Modifier modifier)
     {
-        Token first = Match(TokenID.KW_Event);
-        string name = Match(TokenID.Identifier).ToString();
+        Token first = Expect(TokenID.KW_Event);
+        string name = Expect(TokenID.Identifier).ToString();
         ParameterDecl[] parameters = ParameterList();
-        ScriptLocation end = Match(TokenID.SemiColon).End;
+        ScriptLocation end = Expect(TokenID.SemiColon).End;
 
         var classEvent = new ClassEventDecl(name, scope, modifier, parameters);
         classEvent.SetLocation(first.Start, end);
@@ -1447,9 +1464,9 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An array of <see cref="ParameterDecl"/>s</returns>
     private ParameterDecl[] ParameterList()
     {
-        Match(TokenID.LeftParenthesis);
+        Expect(TokenID.LeftParenthesis);
         ParameterDecl[] parameters = List(Parameter, true, Resources.DuplicatedParameter);
-        Match(TokenID.RightParenthesis);
+        Expect(TokenID.RightParenthesis);
 
         for (int i = 0; i < parameters.Length - 1; ++i)
         {
@@ -1478,12 +1495,12 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         Token first = null;
         ScriptElement last;
 
-        if (TryMatch(TokenID.LeftBracket))
+        if (Match(TokenID.LeftBracket))
         {
             first = token;
-            Consume(1);
+            Skip(1);
             attributes = List(Attribute, true, Resources.DuplicatedAttribute);
-            Match(TokenID.RightBracket);
+            Expect(TokenID.RightBracket);
         }
 
         SkipComments();
@@ -1493,17 +1510,17 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
         {
             case TokenID.Ampersand:
                 isByRef = true;
-                Consume(1);
-                last = Match(TokenID.Identifier);
+                Skip(1);
+                last = Expect(TokenID.Identifier);
                 break;
             case TokenID.DoubleDot:
                 isVaList = true;
-                Consume(1);
-                last = Match(TokenID.Identifier);
+                Skip(1);
+                last = Expect(TokenID.Identifier);
                 break;
             case TokenID.Identifier:
                 last = token;
-                Consume(1);
+                Skip(1);
                 break;
             case { } when attributes is not null:
                 // At least the name should be present when attributes are defined
@@ -1514,16 +1531,16 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
 
         name = last.ToString();
 
-        if (TryMatch(TokenID.Exclamation))
+        if (Match(TokenID.Exclamation))
         {
             canBeEmpty = false;
             last = token;
-            Consume(1);
+            Skip(1);
         }
 
-        if (TryMatch(TokenID.Equal))
+        if (Match(TokenID.Equal))
         {
-            Consume(1);
+            Skip(1);
             last = RequiredExpression();
             if (last is not Literal literal)
                 throw new ScriptError(FileName, last, Resources.LiteralRequired);
@@ -1544,32 +1561,32 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <b>true</b> if the token's ID is <paramref name="requiredID"/> and that its value is <paramref name="expectedValue"/>;
     /// <b>false</b> otherwise
     /// </returns>
-    private bool TryMatchValue(TokenID requiredID, object expectedValue) =>
-        TryMatch(t => t.TokenID == requiredID && t.Value.Equals(expectedValue));
+    private bool MatchValue(TokenID requiredID, object expectedValue) =>
+        Match(t => t.TokenID == requiredID && t.Value.Equals(expectedValue));
 
     /// <summary>
     /// Tests if the next <see cref="Token"/> that is not a comment is the <paramref name="word"/> identifier.
     /// </summary>
     /// <param name="word">The identifier to match</param>
     /// <returns><b>true</b> if the token is the <paramref name="word"/> identifier; <b>false</b> otherwise</returns>
-    private bool TryMatchWord(string word) => TryMatchValue(TokenID.Identifier, word);
+    private bool MatchWord(string word) => MatchValue(TokenID.Identifier, word);
 
     /// <summary>
     /// Expects the next token to be an overloadable operator.
     /// </summary>
     /// <returns>A token</returns>
-    private Token MatchOverloadableOperator()
+    private Token ExpectOverloadableOperator()
     {
-        if (TryMatchAny(TokenID.Plus, TokenID.Minus, TokenID.DoublePlus, TokenID.DoubleMinus, TokenID.Tilda,
+        if (MatchAny(TokenID.Plus, TokenID.Minus, TokenID.DoublePlus, TokenID.DoubleMinus, TokenID.Tilda,
                         TokenID.Asterisk, TokenID.Slash, TokenID.Percent, TokenID.DoubleAsterisk, TokenID.DoubleLessThan,
                         TokenID.DoubleGreaterThan, TokenID.Ampersand, TokenID.VerticalBar, TokenID.Circumflex,
                         TokenID.DoubleEqual, TokenID.ExclamationEqual, TokenID.LessThan, TokenID.LessThanEqual,
                         TokenID.GreaterThan, TokenID.GreaterThanEqual, TokenID.KW_StartsWith, TokenID.KW_EndsWith,
                         TokenID.KW_Contains, TokenID.KW_Matches))
         {
-            Token _operator = token;
-            Consume(1);
-            return _operator;
+            var matched = token;
+            Skip(1);
+            return matched;
         }
 
         throw new SyntaxError(FileName, token, string.Format(Resources.UnoverloadableOperator, token));
@@ -1581,22 +1598,22 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>An <see cref="AttributeDecl"/></returns>
     private AttributeDecl Attribute()
     {
-        Token first = Match(TokenID.Identifier), last = first;
+        Token first = Expect(TokenID.Identifier), last = first;
         string name = first.ToString();
         List<VariableSetter> fields = [];
 
-        if (TryMatch(TokenID.LeftParenthesis))
+        if (Match(TokenID.LeftParenthesis))
         {
-            Consume(1); // Skip '('
+            Skip(1); // Skip '('
 
             // If the opening parenthesis is not followed by an identifier and equal sign,
-            if (!(TryMatch(TokenID.Identifier) && LookAhead(TokenID.Equal, out var _)))
+            if (!(Match(TokenID.Identifier) && LookAhead(TokenID.Equal, out _)))
             {
                 var value = Expression();
                 if (value != null)
                 {
                     fields.Add(new (AttributeDecl.DEFAULT_FIELD_NAME, value));
-                    if (TryMatch(TokenID.Comma)) Consume(1);
+                    if (Match(TokenID.Comma)) Skip(1);
                 }
             }
 
@@ -1605,7 +1622,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
                 throw new ScriptError(FileName, fields[0], Resources.DuplicatedAttributeValue);
 
             fields.AddRange(moreFields);
-            last = Match(TokenID.RightParenthesis);
+            last = Expect(TokenID.RightParenthesis);
         }
 
         var attribute = new AttributeDecl(name, [.. fields]);
@@ -1620,7 +1637,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.CaseLabel"/></returns>
     private CaseLabel CaseLabel(int address)
     {
-        Token first = Match(TokenID.KW_Case);
+        Token first = Expect(TokenID.KW_Case);
         SkipComments();
 
         DataItem value = token.TokenID switch
@@ -1631,8 +1648,8 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
             _ => throw new SyntaxError(FileName, token, Resources.OnlyBoolIntOrString),
         };
 
-        Consume(1);
-        Token last = Match(TokenID.Colon);
+        Skip(1);
+        Token last = Expect(TokenID.Colon);
 
         var caseLabel = new CaseLabel(address, value);
         caseLabel.SetLocation(first.Start, last.End);

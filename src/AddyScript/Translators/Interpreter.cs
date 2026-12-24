@@ -51,6 +51,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
     private MissingReferenceAction onMissingRef = MissingReferenceAction.Fail;
     private JumpCode jump = JumpCode.None;
     private LinkedList<DataItem> yieldedValues = [];
+    private Dictionary<string, DataItem> staticValues = [];
     private DataItem returnedValue;
     private Goto lastGoto;
 
@@ -331,12 +332,16 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
             {
                 case null:
                 case DataItem or Constant when frame != currentFrame:
-                    if (setter.Value == null)
+                    var persistentName = varDecl.IsStatic ? PersistentVariableName(setter.Name) : null;
+                    if (persistentName != null && staticValues.TryGetValue(persistentName, out var value))
+                        returnedValue = value;
+                    else if (setter.Value == null)
                         returnedValue = Undefined.Value;
                     else
                         setter.Value.AcceptTranslator(this);
 
                     currentFrame.PutItem(setter.Name, returnedValue);
+                    if (persistentName != null) staticValues[persistentName] = returnedValue;
                     break;
                 default:
                     throw new ScriptError(fileName, setter, string.Format(Resources.NameConflict, setter.Name));
@@ -2017,6 +2022,9 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
             default:
                 throw new InvalidOperationException(string.Format(Resources.NameConflict, name));
         }
+        
+        var persistentName = PersistentVariableName(name);
+        if (staticValues.ContainsKey(persistentName)) staticValues[persistentName] = variable;
     }
 
     /// <summary>
@@ -2201,7 +2209,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
                                     Dictionary<string, IFrameItem> frameItems)
     {
         HashSet<string> namesToSkip = [];
-
+        
         for (int i = 0; i < function.Parameters.Length; ++i)
         {
             Parameter parameter = function.Parameters[i];
@@ -2276,6 +2284,12 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
             var value = (DataItem)rootFrame.GetItem(name);
             InitialContext.Bindings[name] = value.AsNativeObject;
         }
+    }
+
+    private string PersistentVariableName(string name)
+    {
+        var ctx = currentFrame.Context;
+        return $"{ctx.MethodHolder?.Name ?? "global"}::{ctx.MethodName}::{name}";
     }
 
     #endregion
