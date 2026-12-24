@@ -2289,7 +2289,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
     private string PersistentVariableName(string name)
     {
         var ctx = currentFrame.Context;
-        return $"{ctx.MethodHolder?.Name ?? "global"}::{ctx.MethodName}::{name}";
+        return $"{ctx.MethodHolder?.Name ?? "__global"}::{ctx.MethodName}::{name}";
     }
 
     #endregion

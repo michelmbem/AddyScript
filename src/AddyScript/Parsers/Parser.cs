@@ -80,7 +80,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
             TokenID.LeftBracket => StatementWithAttributes(),
             TokenID.KW_Import => Import(),
             TokenID.Modifier when Equals(Modifier.Static, token.Value) &&
-                                  !LookAhead(TokenID.KW_Class, out _) => StaticValDecl(),
+                                  LookAhead(TokenID.Identifier, out _) => StaticValDecl(),
             TokenID.Modifier or TokenID.KW_Class => Class(),
             TokenID.KW_Record => Record(),
             TokenID.KW_Function => Function(),
