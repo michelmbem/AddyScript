@@ -3126,7 +3126,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
     /// </summary>
     /// <returns>An <see cref="InterpreterState"/></returns>
     private InterpreterState GetState()
-        => new (frames, rootFrame, fileName, onMissingRef, jump, yieldedValues, lastGoto);
+        => new (frames, rootFrame, fileName, onMissingRef, jump, yieldedValues, staticValues, lastGoto);
 
     /// <summary>
     /// Restores a the interpreter to an initially captured state.
@@ -3143,6 +3143,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
         onMissingRef = savedState.misRefAct;
         jump = savedState.jumpCode;
         yieldedValues = savedState.yieldedValues;
+        staticValues = savedState.staticValues;
         lastGoto = savedState.lastGoto;
     }
 
@@ -3156,6 +3157,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
         onMissingRef = MissingReferenceAction.Fail;
         lastGoto = null;
         yieldedValues.Clear();
+        staticValues.Clear();
         frames.Clear();
         CreateRootFrame();
         RegisterDefaults(fileName);
