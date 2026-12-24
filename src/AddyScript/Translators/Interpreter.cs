@@ -3134,7 +3134,7 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
     /// <param name="savedState">An <see cref="InterpreterState"/></param>
     private void RestoreState(InterpreterState savedState)
     {
-        frames = new (savedState.frames);
+        frames = savedState.frames;
         // Note: Items may be copied into a module in the future
         savedState.rootFrame.RootBlock.CopyItemsFrom(rootFrame.RootBlock);
         rootFrame = savedState.rootFrame;
@@ -3150,17 +3150,17 @@ public class Interpreter : ITranslator, IAssignmentProcessor, IIntrospectionHelp
     /// <summary>
     /// Resets the interpreter to its initial state.
     /// </summary>
-    /// <param name="fileName">The value to set to the fieldName field</param>
-    private void Reset(string fileName)
+    /// <param name="moduleName">The value to set to the fieldName field</param>
+    private void Reset(string moduleName)
     {
-        jump = JumpCode.None;
+        frames = [];
+        yieldedValues = [];
+        staticValues = [];
         onMissingRef = MissingReferenceAction.Fail;
+        jump = JumpCode.None;
         lastGoto = null;
-        yieldedValues.Clear();
-        staticValues.Clear();
-        frames.Clear();
         CreateRootFrame();
-        RegisterDefaults(fileName);
+        RegisterDefaults(moduleName);
     }
 
     /// <summary>
