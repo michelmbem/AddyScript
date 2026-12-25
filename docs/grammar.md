@@ -308,7 +308,7 @@ ConstantDecl ::= 'const' VariableSetterList ';'
 ![VariableDecl](diagram/VariableDecl.svg)
 
 ```
-VariableDecl ::= 'var' VariableSetterList ';'
+VariableDecl ::= ('static' | var') VariableSetterList ';'
 ```
 
 #### Block:
