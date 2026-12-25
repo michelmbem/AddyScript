@@ -20,7 +20,7 @@ namespace AddyScript;
 public class ScriptEngine
 {
     private readonly Interpreter interpreter; // The interpreter used by this instance
-    private string commandPrefix = string.Empty; // Keeps the beginning of uncomplete commands
+    private string commandPrefix = string.Empty; // Keeps the beginning of incomplete commands
     private bool satisfied = true; // Indicates that the engine is expecting the continuation of some command or not
 
     /// <summary>
