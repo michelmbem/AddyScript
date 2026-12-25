@@ -143,6 +143,7 @@ public class XmlGenerator : ITranslator
     public void TranslateVariableDecl(VariableDecl varDecl)
     {
         XmlElement tmpElement = document.CreateElement("VariableDecl");
+        tmpElement.SetAttribute("IsStatic", varDecl.IsStatic.ToString());
         currentElement.AppendChild(tmpElement);
         ProcessVariableSetters(tmpElement, varDecl.Setters);
     }

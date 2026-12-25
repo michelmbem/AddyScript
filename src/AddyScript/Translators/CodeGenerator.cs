@@ -121,7 +121,7 @@ public class CodeGenerator(TextWriter textWriter) : ITranslator
 
     public void TranslateVariableDecl(VariableDecl varDecl)
     {
-        textWriter.Write("var ");
+        textWriter.Write(varDecl.IsStatic ? "static " : "var ");
 
         for (int i = 0; i < varDecl.Setters.Length; ++i)
         {

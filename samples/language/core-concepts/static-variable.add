@@ -8,6 +8,7 @@ function accumulate(x)
 for (i = 1; i <= 10; ++i)
 {
 	x = randint(100);
+	if (i > 1) println();
 	println("Step {}:", i);
 	println("Generated: {}", x);
 	println("Cumulated: {}", accumulate(x));
