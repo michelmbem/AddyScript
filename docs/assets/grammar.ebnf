@@ -77,7 +77,7 @@ VariableSetter ::= IDENTIFIER '=' Expression
 
 ConstantDecl ::= 'const' VariableSetterList ';'
 
-VariableDecl ::= 'var' VariableSetterList ';'
+VariableDecl ::= ('static' | 'var') VariableSetterList ';'
 
 Block ::= '{' StatementWithLabels* '}'
 
