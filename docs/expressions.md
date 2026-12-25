@@ -88,6 +88,29 @@ in bar, toto = 20
 back to main, toto = 20
 ```
 
+### Static variables
+
+A static variable is a local variable that keeps its value between calls to its host function.
+Declare it with the **static** keyword, followed by one or more variable declarations separated by commas and terminated by a semicolon. Each declaration can include an initial value.
+
+The syntax is:
+
+``` { .text .no-copy }
+static <variable_name1> [= <initial_value1>], <variable_name2> [= <initial_value2>], ...;
+```
+
+```addyscript linenums="1" title="Example"
+function nextNumber()
+{
+    static number = 0;
+    number += 1;
+    return number;
+}
+
+println(nextNumber()); // 1
+println(nextNumber()); // 2
+```
+
 ## Constants
 
 A constant is a read-only variable. That is: it's assigned a value once and cannot be altered afterward.
