@@ -44,10 +44,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// Recognizes a non-null statement.
     /// </summary>
     /// <returns>An <see cref="Ast.Statements.Statement"/></returns>
-    public Statement RequiredStatement()
-    {
-        return Required(Statement, Resources.StatementRequired);
-    }
+    public Statement RequiredStatement() => Required(Statement, Resources.StatementRequired);
 
     /// <summary>
     /// Recognizes a statement eventually preceded by labels.
@@ -55,11 +52,11 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     /// <returns>A <see cref="Ast.Statements.Statement"/></returns>
     private Statement StatementWithLabels()
     {
-        while (Match(TokenID.Identifier) && LookAhead(TokenID.Colon, out var k))
+        while (Match(TokenID.Identifier) && LookAhead(TokenID.Colon, out var index))
         {
-            var label = new ParseTimeLabel(token.ToString(), token.Start, Peek(k).End);
+            var label = new ParseTimeLabel(token.ToString(), token.Start, Peek(index).End);
             CurrentFunction.CurrentBlock.Labels.Add(label);
-            Skip(k);
+            Skip(index);
         }
 
         return Statement();
@@ -72,8 +69,7 @@ public class Parser(Lexer lexer) : ExpressionParser(lexer)
     private Statement Statement()
     {
         // Skip empty statements
-        while (Match(TokenID.SemiColon))
-            Skip(1);
+        while (Match(TokenID.SemiColon)) Skip(1);
 
         return token.TokenID switch
         {

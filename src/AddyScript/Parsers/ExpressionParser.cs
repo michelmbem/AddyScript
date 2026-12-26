@@ -30,19 +30,8 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
     /// Recognizes a non-null expression.
     /// </summary>
     /// <returns>An <see cref="Ast.Expressions.Expression"/></returns>
-    public Expression RequiredExpression()
-    {
-        return Required(Expression, Resources.ExpressionRequired);
-    }
-
-    /// <summary>
-    /// Recognizes an expression.
-    /// </summary>
-    /// <remarks>
-    /// Assignment operators having the lowest priority, we start by parsing an assignment.
-    /// </remarks>
-    /// <returns>An <see cref="Ast.Expressions.Expression"/></returns>
-    public Expression Expression() => Assignment();
+    public Expression RequiredExpression() =>
+        Required(Expression, Resources.ExpressionRequired);
 
     /// <summary>
     /// Parses and returns an expression, or a throw expression if the current token is the 'throw' keyword.
@@ -74,6 +63,15 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
     }
 
     /// <summary>
+    /// Recognizes an expression.
+    /// </summary>
+    /// <remarks>
+    /// Assignment operators having the lowest priority, we start by parsing an assignment.
+    /// </remarks>
+    /// <returns>An <see cref="Ast.Expressions.Expression"/></returns>
+    public Expression Expression() => Assignment();
+
+    /// <summary>
     /// Recognizes an assignment.
     /// </summary>
     /// <returns>An <see cref="Ast.Expressions.Assignment"/></returns>
@@ -82,10 +80,11 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
         Expression expr = TernaryExpression();
         if (expr == null) return null;
 
-        if (MatchAny(TokenID.Equal, TokenID.PlusEqual, TokenID.MinusEqual, TokenID.AsteriskEqual,
-                        TokenID.DoubleAsteriskEqual, TokenID.SlashEqual, TokenID.PercentEqual,
-                        TokenID.AmpersandEqual, TokenID.VerticalBarEqual, TokenID.CircumflexEqual,
-                        TokenID.DoubleLessThanEqual, TokenID.DoubleGreaterThanEqual, TokenID.DoubleQuestionEqual))
+        if (MatchAny(TokenID.Equal, TokenID.PlusEqual, TokenID.MinusEqual,
+                     TokenID.AsteriskEqual, TokenID.DoubleAsteriskEqual, TokenID.SlashEqual,
+                     TokenID.PercentEqual, TokenID.AmpersandEqual, TokenID.VerticalBarEqual,
+                     TokenID.CircumflexEqual, TokenID.DoubleLessThanEqual, TokenID.DoubleGreaterThanEqual,
+                     TokenID.DoubleQuestionEqual))
         {
             BinaryOperator oper = token.ToBinaryOperator();
             Skip(1);
@@ -522,10 +521,10 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
 
         while (section == 0)
         {
-            if (Match(TokenID.Identifier) && LookAhead(TokenID.Colon, out int k))
+            if (Match(TokenID.Identifier) && LookAhead(TokenID.Colon, out var index))
             {
-                string argName = token.ToString();
-                Skip(k);
+                var argName = token.ToString();
+                Skip(index);
                 namedArgs.Add(argName, RequiredExpression());
 
                 if (Match(TokenID.Comma))
@@ -538,7 +537,7 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
             }
             else
             {
-                Argument arg = Argument();
+                var arg = Argument();
 
                 if (arg != null)
                 {
@@ -549,7 +548,7 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
                     else
                         section = -1;
                 }
-                else if (positionalArgs.Count > 0) // no trailing coma
+                else if (positionalArgs.Count > 0) // no trailing comma
                     throw new SyntaxError(FileName, token, Resources.AbnormalListTermination);
                 else
                     section = -1;
@@ -558,8 +557,8 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
 
         while (section == 1)
         {
-            Token argNameToken = Expect(TokenID.Identifier);
-            string argName = argNameToken.ToString();
+            var argNameToken = Expect(TokenID.Identifier);
+            var argName = argNameToken.ToString();
 
             if (namedArgs.ContainsKey(argName))
                 throw new SyntaxError(FileName, argNameToken, Resources.DuplicatedParameter);
@@ -612,7 +611,7 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
     /// <returns>A <see cref="Ast.Expressions.MapEntry"/></returns>
     private MapEntry MapEntry()
     {
-        Expression key = Expression();
+        var key = Expression();
         if (key == null) return null;
 
         Expect(TokenID.Arrow);
@@ -744,7 +743,7 @@ public class ExpressionParser(Lexer lexer) : BasicParser(lexer)
             .TokenID == TokenID.QuestionDot;
 
         var last = Expect(TokenID.Identifier);
-        string memberName = last.ToString();
+        var memberName = last.ToString();
 
         Expression expr;
         if (Match(TokenID.LeftParenthesis))

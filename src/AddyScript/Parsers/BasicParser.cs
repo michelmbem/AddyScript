@@ -23,7 +23,7 @@ public abstract class BasicParser
     private const string ITERATOR_FUNCTION_NAME = "iterator";
 
     private readonly Lexer lexer;
-    private readonly List<Token> buffer = [];
+    private readonly List<Token> tokenBuffer = new (MAX_BUFFER_SIZE);
     private int tokenIndex;
 
     protected Token token;
@@ -71,18 +71,18 @@ public abstract class BasicParser
     /// <summary>
     /// Gets a token without removing it from the buffer.
     /// </summary>
-    /// <param name="k">The relative index of the token to peek</param>
+    /// <param name="index">The relative index of the token to peek</param>
     /// <returns>A <see cref="Token"/></returns>
-    protected Token Peek(int k)
+    protected Token Peek(int index)
     {
-        Trace.Assert(k > 0);
+        Trace.Assert(index > 0);
 
-        int realIndex = tokenIndex + k;
+        int realIndex = tokenIndex + index;
 
-        while (buffer.Count < realIndex)
-            buffer.Add(lexer.NextToken());
+        while (tokenBuffer.Count < realIndex)
+            tokenBuffer.Add(lexer.NextToken());
 
-        return buffer[realIndex - 1];
+        return tokenBuffer[realIndex - 1];
     }
 
     /// <summary>
@@ -91,14 +91,14 @@ public abstract class BasicParser
     /// <param name="count">The number of tokens to skip</param>
     protected void Skip(int count)
     {
-        Trace.Assert(count > 0 && tokenIndex + count <= buffer.Count);
+        Trace.Assert(count > 0 && tokenIndex + count <= tokenBuffer.Count);
 
         tokenIndex += count;
         token = Peek(1);
 
         while (tokenIndex >= MAX_BUFFER_SIZE)
         {
-            buffer.RemoveRange(0, MAX_BUFFER_SIZE);
+            tokenBuffer.RemoveRange(0, MAX_BUFFER_SIZE);
             tokenIndex -= MAX_BUFFER_SIZE;
         }
     }
@@ -180,13 +180,13 @@ public abstract class BasicParser
     /// <paramref name="predicate"/> starting from the position that follows the current position.
     /// </summary>
     /// <param name="predicate">The <see cref="Predicate{Token}"/> that the next non-comment <see cref="Token"/> could satisfy</param>
-    /// <param name="k">The position of the matched <see cref="Token"/> if any</param>
+    /// <param name="index">The position of the matched <see cref="Token"/> if any</param>
     /// <returns><b>true</b> if a matched <see cref="Token"/> is met ahead; <b>false</b> otherwise</returns>
-    protected bool LookAhead(Predicate<Token> predicate, out int k)
+    protected bool LookAhead(Predicate<Token> predicate, out int index)
     {
-        k = 2;
-        var tmpTok = Peek(k);
-        while (tmpTok.IsComment) tmpTok = Peek(++k);
+        index = 2;
+        var tmpTok = Peek(index);
+        while (tmpTok.IsComment) tmpTok = Peek(++index);
 
         return predicate(tmpTok);
     }
@@ -196,10 +196,10 @@ public abstract class BasicParser
     /// starting from the position that follows the current position.
     /// </summary>
     /// <param name="lookupID">The <see cref="TokenID"/> to find</param>
-    /// <param name="k">The position of the matched <see cref="Token"/> if any</param>
+    /// <param name="index">The position of the matched <see cref="Token"/> if any</param>
     /// <returns><b>true</b> if a matched <see cref="Token"/> is met ahead; <b>false</b> otherwise</returns>
-    protected bool LookAhead(TokenID lookupID, out int k) =>
-        LookAhead(t => t.TokenID == lookupID, out k);
+    protected bool LookAhead(TokenID lookupID, out int index) =>
+        LookAhead(t => t.TokenID == lookupID, out index);
 
     /// <summary>
     /// Executes some parsing method and verifies that the returned value is non-null.
@@ -249,21 +249,23 @@ public abstract class BasicParser
     }
 
     /// <summary>
-    /// Recognizes a comma-separated list of non-terminal symbols of the same type.
+    /// Recognizes a series of non-terminal symbols of the same type separated by a particular terminal symbol.
     /// </summary>
     /// <typeparam name="T">The type of non-terminal symbols to recognize</typeparam>
     /// <param name="syntaxRule">A reference to the parsing method used to recognize each symbol</param>
+    /// <param name="separator">The terminal symbol used as a separator in the chain</param>
     /// <param name="checkUnicity">Tells if each symbol must be unique</param>
-    /// <param name="errorMessage">The message of the exception thrown if a symbol is duplicated in the list</param>
+    /// <param name="errorMessage">The message of the exception thrown if a symbol is duplicated in the chain</param>
     /// <returns>An array of instances of the desired type</returns>
-    protected T[] List<T>(Func<T> syntaxRule, bool checkUnicity, string errorMessage) where T : ScriptElement
+    protected T[] Chain<T>(Func<T> syntaxRule, TokenID separator, bool checkUnicity, string errorMessage)
+        where T : ScriptElement
     {
         T element = syntaxRule();
         if (element == null) return [];
 
         List<T> elements = [element];
 
-        while (Match(TokenID.Comma))
+        while (Match(separator))
         {
             Skip(1);
 
@@ -276,6 +278,17 @@ public abstract class BasicParser
 
         return [.. elements];
     }
+
+    /// <summary>
+    /// Recognizes a comma-separated list of non-terminal symbols of the same type.
+    /// </summary>
+    /// <typeparam name="T">The type of non-terminal symbols to recognize</typeparam>
+    /// <param name="syntaxRule">A reference to the parsing method used to recognize each symbol</param>
+    /// <param name="checkUnicity">Tells if each symbol must be unique</param>
+    /// <param name="errorMessage">The message of the exception thrown if a symbol is duplicated in the list</param>
+    /// <returns>An array of instances of the desired type</returns>
+    protected T[] List<T>(Func<T> syntaxRule, bool checkUnicity, string errorMessage)
+        where T : ScriptElement => Chain(syntaxRule, TokenID.Comma, checkUnicity, errorMessage);
 
     #endregion
 
