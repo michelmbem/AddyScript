@@ -1,8 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 
-using AddyScript.Translators;
-
 
 namespace AddyScript.Runtime.Frames;
 
@@ -53,9 +51,9 @@ public class BlockFrame(Dictionary<string, IFrameItem> items) : Frame
     /// <param name="otherFrame">The frame to copy</param>
     public void CopyItemsFrom(BlockFrame otherFrame)
     {
-        foreach (var pair in otherFrame.items.Where(p => p.Key != Interpreter.MODULE_NAME_CONSTANT))
+        foreach (var (name, value) in otherFrame.items.Where(pair => !items.ContainsKey(pair.Key)))
         {
-            items[pair.Key] = pair.Value;
+            items[name] = value;
         }
     }
 }
